@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Signal Desk</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: one column of instrument panels; the signal card leads, evidence follows. */
+:root{
+  --bg:#f3f5f7; --panel:#ffffff; --line:#dbe1e7; --fg:#15202b; --muted:#5b6977;
+  --accent:#1766d6; --good:#1c8a4e; --bad:#c43d3d; --warn:#b9770e; --ema20:#d98a1a; --ema50:#7a4fd0;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  --sans:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e141a; --panel:#151d25; --line:#26313c; --fg:#e5ebf1; --muted:#93a1b0;
+    --accent:#5ea4ff; --good:#4cc383; --bad:#ef7676; --warn:#e8a23a; --ema20:#e8a23a; --ema50:#a98bff; color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;line-height:1.5;
+  padding:20px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}
+.wrap{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:24px;line-height:1.2;margin:0;font-weight:700;letter-spacing:-.01em}
+h2{font-size:12px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+p{margin:0}
+.sub{color:var(--muted);margin-top:4px;max-width:64ch}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.grid{display:grid;gap:16px;grid-template-columns:1fr}
+@media(min-width:860px){.grid.two{grid-template-columns:1fr 1fr}}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+select,input[type=number],input[type=text]{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;min-height:38px;max-width:100%}
+button{font:inherit;font-weight:600;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--fg);padding:8px 14px;min-height:38px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) button.primary{color:#07121f}}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pill{display:inline-flex;gap:6px;align-items:center;font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--muted)}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block}
+.pill.live i{background:var(--good)} .pill.fail i{background:var(--bad)} .pill.wait i{background:var(--warn)}
+.note{font-size:12px;color:var(--muted);margin-top:8px}
+.sig{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.sigword{font-size:46px;font-weight:700;line-height:1;letter-spacing:-.02em;font-family:var(--mono)}
+.sigword.buy{color:var(--good)} .sigword.sell{color:var(--bad)} .sigword.wait{color:var(--muted)}
+.why{flex:1;min-width:200px;color:var(--fg)}
+.checks{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+.checks li{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.checks b{font-family:var(--mono);width:1.4em;flex:none}
+.checks .y b{color:var(--good)} .checks .n b{color:var(--bad)} .checks .n{color:var(--muted)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:13px}
+.kv span:nth-child(odd){color:var(--muted)}
+.kv span:nth-child(even){font-family:var(--mono);text-align:right}
+.lv{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:14px}
+.lv div{border:1px solid var(--line);border-radius:8px;padding:10px}
+.lv small{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.lv b{font-family:var(--mono);font-size:17px;font-weight:600}
+.lv .tp b{color:var(--good)} .lv .sl b{color:var(--bad)}
+svg{width:100%;height:auto;display:block}
+.cu{fill:var(--good);stroke:var(--good)} .cd{fill:var(--bad);stroke:var(--bad)}
+.big{font-family:var(--mono);font-size:22px;font-weight:600}
+.neg{color:var(--bad)} .pos{color:var(--good)}
+.warnbox{border:1px solid var(--warn);border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px;display:none}
+.warnbox.show{display:block}
+@media (prefers-reduced-motion:no-preference){button{transition:filter .15s}button:hover{filter:brightness(.96)}}
+</style></head>
+<body>
+<div class="wrap">
+  <header>
+    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
+      <div>
+        <h1>Signal Desk</h1>
+        <p class="sub">Pick a market. It reads the real 4h, 1h and 15m candles from Deriv's public feed and tells you BUY, SELL or WAIT with entry, stop loss and take profit, then checks how the same rules did on recent history.</p>
+      </div>
+      <span class="pill wait" id="conn"><i></i><span id="connText">Not started</span></span>
+    </div>
+  </header>
+
+  <section class="panel">
+    <div class="controls">
+      <div class="field"><label for="sym">Market</label><select id="sym"></select></div>
+      <div class="field"><label for="cust">Or type a symbol</label><input id="cust" type="text" placeholder="e.g. frxEURUSD" style="width:150px" autocomplete="off" autocapitalize="off"></div>
+      <button id="go" class="primary" type="button">Get signal</button>
+      <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);min-height:38px"><input id="auto" type="checkbox" checked> refresh every minute</label>
+    </div>
+    <p class="note" id="status">Choose a market and press Get signal.</p>
+    <div class="warnbox" id="stale"></div>
+  </section>
+
+  <section class="panel" id="sigPanel">
+    <h2>Signal</h2>
+    <div class="sig"><div class="sigword wait" id="sigWord">–</div><div class="why" id="sigWhy">No data yet.</div></div>
+    <ul class="checks" id="checks"></ul>
+    <div class="lv" id="levels"></div>
+  </section>
+
+  <section class="panel">
+    <h2>15-minute chart</h2>
+    <div id="chart"></div>
+    <p class="note">Orange line = 20 EMA, purple line = 50 EMA. If there is a signal, the dashed lines show entry, stop loss and take profit.</p>
+  </section>
+
+  <div class="grid two">
+    <section class="panel">
+      <h2>How big should the trade be?</h2>
+      <div class="controls">
+        <div class="field"><label for="bal">Balance ($)</label><input id="bal" type="number" min="1" step="1" value="100" style="width:100px"></div>
+        <div class="field"><label for="rk">Risk (%)</label><input id="rk" type="number" min="0.1" step="0.1" value="1" style="width:80px"></div>
+        <div class="field"><label for="mt">Account type</label>
+          <select id="mt"><option value="mult">Deriv multiplier</option><option value="lots">MT5 lots</option></select></div>
+        <div class="field" id="mulF"><label for="mul">Multiplier</label><input id="mul" type="number" min="1" step="1" value="100" style="width:80px"></div>
+      </div>
+      <div class="kv" style="margin-top:14px" id="sizeKv"></div>
+      <p class="note" id="sizeNote"></p>
+    </section>
+
+    <section class="panel">
+      <h2>History check of these rules</h2>
+      <div id="bt">Waiting for data.</div>
+      <p class="note">Runs the same rules over the recent 15-minute candles, with the 4h and 1h trend at each moment. It ignores spreads and fees, which only make real results worse.</p>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>The rules, in plain words</h2>
+    <ol style="margin:0;padding-left:20px;display:grid;gap:4px">
+      <li><b>Trend:</b> on the 4h and the 1h, price is above both its 20 and 50 EMA with the 20 above the 50 (up), or below both with the 20 below the 50 (down).</li>
+      <li><b>Agreement:</b> 4h and 1h must point the same way. If not, the answer is WAIT.</li>
+      <li><b>Pullback:</b> within the last 8 fifteen-minute candles, price touched the 15m 20 EMA.</li>
+      <li><b>Confirmation:</b> the last closed 15m candle is in the trend direction and closed back beyond the 20 EMA.</li>
+      <li><b>Not chasing:</b> price is no more than 1.5 ATR away from the 20 EMA.</li>
+      <li><b>Levels:</b> stop beyond the recent 8-candle swing plus a quarter ATR (at least 1 ATR from entry), target at twice the stop distance.</li>
+    </ol>
+    <p class="note">This is a way to be consistent, not a prediction. A WAIT is a normal answer, and most of the time it is the right one.</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var GROUPS = [
+    ["Volatility indices", [["R_10","Volatility 10"],["R_25","Volatility 25"],["R_50","Volatility 50"],["R_75","Volatility 75"],["R_100","Volatility 100"],
+      ["1HZ10V","Volatility 10 (1s)"],["1HZ25V","Volatility 25 (1s)"],["1HZ50V","Volatility 50 (1s)"],["1HZ75V","Volatility 75 (1s)"],["1HZ100V","Volatility 100 (1s)"]]],
+    ["Forex", [["frxEURUSD","EUR/USD"],["frxGBPUSD","GBP/USD"],["frxUSDJPY","USD/JPY"],["frxAUDUSD","AUD/USD"],["frxUSDCAD","USD/CAD"],
+      ["frxUSDCHF","USD/CHF"],["frxNZDUSD","NZD/USD"],["frxEURGBP","EUR/GBP"],["frxEURJPY","EUR/JPY"],["frxGBPJPY","GBP/JPY"]]],
+    ["Metals", [["frxXAUUSD","Gold XAU/USD"],["frxXAGUSD","Silver XAG/USD"]]],
+    ["Crypto", [["cryBTCUSD","Bitcoin BTC/USD"],["cryETHUSD","Ethereum ETH/USD"]]]
+  ];
+  GROUPS.forEach(function(g){
+    var og = document.createElement("optgroup"); og.label = g[0];
+    g[1].forEach(function(s){ var o=document.createElement("option"); o.value=s[0]; o.textContent=s[1]; og.appendChild(o); });
+    $("sym").appendChild(og);
+  });
+  $("sym").value = "frxEURUSD";
+
+  var URLS = ["wss://api.derivws.com/trading/v1/options/ws/public", "wss://ws.derivws.com/websockets/v3?app_id=1089"];
+  var TFS = [[0,14400,500],[1,3600,1000],[2,900,1000]];
+  var ws = null, urlIdx = 0, token = 0, store = {}, pip = 2, sym = "", last = null, refreshTimer = null, openTimer = null;
+
+  function setConn(kind, text){ $("conn").className = "pill " + kind; $("connText").textContent = text; }
+  function fmt(x){ return Number(x).toFixed(pip); }
+  function ago(sec){ if(sec<90) return Math.round(sec)+" s"; if(sec<5400) return Math.round(sec/60)+" min"; if(sec<172800) return (sec/3600).toFixed(1)+" h"; return (sec/86400).toFixed(1)+" days"; }
+
+  /* ---------- feed ---------- */
+  function sendReqs(){
+    TFS.forEach(function(t){
+      try{ ws.send(JSON.stringify({ticks_history:sym, adjust_start_time:1, count:t[2], end:"latest", style:"candles", granularity:t[1], req_id:token*10+t[0]})); }catch(e){}
+    });
+  }
+  function openWs(){
+    if(urlIdx >= URLS.length){ setConn("fail","Not connected"); $("status").textContent = "Could not reach Deriv. Open this file in Chrome (not inside a chat app), check your internet, then press Get signal."; urlIdx = 0; return; }
+    var my, opened = false;
+    try{ my = new WebSocket(URLS[urlIdx]); }catch(e){ urlIdx++; openWs(); return; }
+    ws = my;
+    function skip(){ if(opened || ws !== my) return; ws = null; clearTimeout(openTimer); urlIdx++; openWs(); }
+    openTimer = setTimeout(skip, 6000);
+    my.onopen = function(){ opened = true; clearTimeout(openTimer); setConn("live","Connected to Deriv"); sendReqs(); };
+    my.onerror = skip;
+    my.onclose = function(){ if(ws === my){ ws = null; } skip(); };
+    my.onmessage = onMsg;
+  }
+  function onMsg(ev){
+    var m; try{ m = JSON.parse(ev.data); }catch(e){ return; }
+    if(!m) return;
+    var tok = m.req_id != null ? Math.floor(m.req_id/10) : null;
+    if(m.error){
+      if(tok === token){ $("status").textContent = "Deriv said: " + (m.error.message || m.error.code) + ". Check the symbol name."; setConn("fail","Error"); }
+      return;
+    }
+    if(m.msg_type === "candles" && m.candles && tok === token){
+      store[m.req_id % 10] = m.candles;
+      if(m.pip_size != null) pip = m.pip_size;
+      if(store[0] && store[1] && store[2]) analyze();
+    }
+  }
+  function load(){
+    sym = ($("cust").value || "").trim() || $("sym").value;
+    token++; store = {};
+    $("status").textContent = "Loading real candles for " + sym + "…";
+    setConn("wait","Loading…");
+    if(ws && ws.readyState === 1) sendReqs();
+    else if(!ws || ws.readyState > 1){ urlIdx = 0; openWs(); }
+  }
+  /* if the socket is still connecting, requests are sent from onopen using the latest token and sym */
+
+  /* ---------- indicators ---------- */
+  function ema(a, n){
+    var k = 2/(n+1), out = [], p = a[0], i;
+    for(i=0;i<a.length;i++){ p = i===0 ? a[0] : a[i]*k + p*(1-k); out.push(p); }
+    return out;
+  }
+  function prep(cs){
+    var o=[],h=[],l=[],c=[],t=[];
+    cs.forEach(function(x){ o.push(+x.open); h.push(+x.high); l.push(+x.low); c.push(+x.close); t.push(+x.epoch); });
+    return {o:o,h:h,l:l,c:c,t:t};
+  }
+  function trendArr(d){
+    var e20 = ema(d.c,20), e50 = ema(d.c,50), tr = [], i;
+    for(i=0;i<d.c.length;i++){
+      tr.push(i < 50 ? 0 : (e20[i]>e50[i] && d.c[i]>e50[i] ? 1 : (e20[i]<e50[i] && d.c[i]<e50[i] ? -1 : 0)));
+    }
+    d.e20 = e20; d.e50 = e50; d.tr = tr;
+  }
+  function atrArr(d){
+    var tr = [], i, out = [], s = 0;
+    for(i=0;i<d.c.length;i++){
+      var pc = i ? d.c[i-1] : d.c[i];
+      tr.push(Math.max(d.h[i]-d.l[i], Math.abs(d.h[i]-pc), Math.abs(d.l[i]-pc)));
+    }
+    for(i=0;i<tr.length;i++){
+      s += tr[i]; if(i>=14) s -= tr[i-14];
+      out.push(i>=13 ? s/14 : s/(i+1));
+    }
+    d.atr = out;
+  }
+
+  /* ---------- the rules ---------- */
+  function evalAt(m, i, t4, t1){
+    var res = {i:i, conds:[], signal:false, dir:0};
+    var agree = (t4 !== 0 && t4 === t1);
+    var dir = agree ? t4 : 0;
+    var look = 8, j, pull = false;
+    if(dir !== 0){
+      for(j=Math.max(0,i-look+1); j<=i; j++){
+        if(dir===1 && m.l[j] <= m.e20[j]) pull = true;
+        if(dir===-1 && m.h[j] >= m.e20[j]) pull = true;
+      }
+    }
+    var conf = dir===1 ? (m.c[i]>m.o[i] && m.c[i]>m.e20[i]) : (dir===-1 ? (m.c[i]<m.o[i] && m.c[i]<m.e20[i]) : false);
+    var notExt = Math.abs(m.c[i]-m.e20[i]) <= 1.5*m.atr[i];
+    res.t4 = t4; res.t1 = t1; res.agree = agree; res.dir = dir; res.pull = pull; res.conf = conf; res.notExt = notExt;
+    res.signal = dir !== 0 && pull && conf && notExt;
+    return res;
+  }
+  function levels(m, i, dir, entry){
+    var a = m.atr[i], lo = Infinity, hi = -Infinity, j;
+    for(j=Math.max(0,i-7); j<=i; j++){ lo = Math.min(lo, m.l[j]); hi = Math.max(hi, m.h[j]); }
+    var sl;
+    if(dir === 1){ sl = lo - 0.25*a; if(entry - sl < a) sl = entry - a; }
+    else { sl = hi + 0.25*a; if(sl - entry < a) sl = entry + a; }
+    var risk = Math.abs(entry - sl), tp = dir===1 ? entry + 2*risk : entry - 2*risk;
+    return {sl:sl, tp:tp, risk:risk};
+  }
+
+  /* ---------- analysis ---------- */
+  function analyze(){
+    var h4 = prep(store[0]), h1 = prep(store[1]), m = prep(store[2]);
+    var nowSec = Math.floor(Date.now()/1000);
+    var lastEpoch = m.t[m.t.length-1];
+    var curPrice = m.c[m.c.length-1];
+    // drop the still-forming candle from each series
+    [h4,h1,m].forEach(function(d){ ["o","h","l","c","t"].forEach(function(k){ d[k].pop(); }); });
+    trendArr(h4); trendArr(h1); trendArr(m); atrArr(m);
+    var i = m.c.length-1, a4 = h4.tr.length-1, a1 = h1.tr.length-1;
+    var ev = evalAt(m, i, h4.tr[a4], h1.tr[a1]);
+
+    var stale = nowSec - lastEpoch;
+    var box = $("stale");
+    var isStale = stale > 3600;
+    box.className = "warnbox" + (isStale ? " show" : "");
+    box.textContent = isStale ? "The newest candle is " + ago(stale) + " old, so this market looks closed right now (forex and metals close at the weekend). Any signal below is based on old data." : "";
+
+    last = {m:m, h4:h4, h1:h1, ev:ev, price:curPrice, stale:isStale};
+    var word = "WAIT", cls = "wait", why = "", lv = null;
+    var dname = ["", "up", "down"];
+    function T(x){ return x===1 ? "up" : (x===-1 ? "down" : "no clear trend"); }
+
+    if(isStale){ why = "Market looks closed, so there is nothing to trade. Try again when it opens."; }
+    else if(ev.signal){
+      word = ev.dir===1 ? "BUY" : "SELL"; cls = ev.dir===1 ? "buy" : "sell";
+      lv = levels(m, i, ev.dir, curPrice);
+      why = "The 4h and 1h both point " + T(ev.dir) + ", price pulled back to the 15m 20 EMA, and the last 15m candle closed back in the trend direction.";
+    } else if(!ev.agree){
+      why = "4h is " + T(ev.t4) + " and 1h is " + T(ev.t1) + ". They need to agree before there is a setup.";
+    } else if(!ev.pull){
+      why = "Trend is " + T(ev.dir) + " on both. Wait for price to pull back to the 15m 20 EMA (about " + fmt(m.e20[i]) + ").";
+    } else if(!ev.conf){
+      why = "Price has pulled back, but the last 15m candle has not closed back in the " + T(ev.dir) + " direction yet. Wait for that candle.";
+    } else {
+      why = "Price is too far from the 15m 20 EMA (over 1.5 ATR). That is chasing, so wait for a pullback.";
+    }
+    $("sigWord").textContent = word; $("sigWord").className = "sigword " + cls;
+    $("sigWhy").textContent = why;
+
+    var rows = [
+      [ev.t4 !== 0, "4h trend: " + T(ev.t4)],
+      [ev.t1 !== 0 && ev.agree, "1h trend: " + T(ev.t1) + (ev.t4!==0 && !ev.agree ? " (disagrees with 4h)" : "")],
+      [ev.pull, "15m pullback to the 20 EMA in the last 8 candles"],
+      [ev.conf, "Last closed 15m candle confirms the direction"],
+      [ev.notExt, "Price not stretched (within 1.5 ATR of the 20 EMA)"]
+    ];
+    $("checks").innerHTML = rows.map(function(r){ return '<li class="'+(r[0]?'y':'n')+'"><b>'+(r[0]?'✓':'✗')+'</b><span>'+r[1]+'</span></li>'; }).join("");
+
+    if(lv){
+      var rr = lv.risk;
+      $("levels").innerHTML =
+        '<div><small>Entry</small><b>'+fmt(curPrice)+'</b></div>'+
+        '<div class="sl"><small>Stop loss</small><b>'+fmt(lv.sl)+'</b></div>'+
+        '<div class="tp"><small>Take profit</small><b>'+fmt(lv.tp)+'</b></div>'+
+        '<div><small>Stop distance</small><b>'+fmt(rr)+'</b></div>'+
+        '<div><small>Reward : risk</small><b>2 : 1</b></div>';
+    } else {
+      $("levels").innerHTML = '<div><small>Price now</small><b>'+fmt(curPrice)+'</b></div><div><small>15m 20 EMA</small><b>'+fmt(m.e20[i])+'</b></div><div><small>15m ATR</small><b>'+fmt(m.atr[i])+'</b></div>';
+    }
+    last.lv = lv; last.word = word;
+    $("status").textContent = sym + " · last candle " + ago(Math.max(0,stale)) + " ago · updated " + new Date().toLocaleTimeString();
+    setConn("live","Live data");
+    drawChart(); renderSize(); renderBT(h4, h1, m);
+  }
+
+  /* ---------- chart ---------- */
+  function drawChart(){
+    var m = last.m, n = m.c.length, N = Math.min(70, n), s = n-N, i;
+    var W = 640, H = 260, pl = 8, pr = 64, pt = 10, pb = 10;
+    var vals = [];
+    for(i=s;i<n;i++){ vals.push(m.h[i], m.l[i], m.e20[i], m.e50[i]); }
+    if(last.lv){ vals.push(last.lv.sl, last.lv.tp); }
+    var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals), pad = (mx-mn)*0.05 || 1; mn -= pad; mx += pad;
+    function Y(v){ return pt + (mx - v)/(mx - mn)*(H-pt-pb); }
+    var cw = (W-pl-pr)/N, g = "", e20 = "", e50 = "";
+    for(i=s;i<n;i++){
+      var x = pl + (i-s)*cw + cw/2, up = m.c[i] >= m.o[i], top = Y(Math.max(m.o[i],m.c[i])), bot = Y(Math.min(m.o[i],m.c[i]));
+      g += '<line x1="'+x+'" x2="'+x+'" y1="'+Y(m.h[i])+'" y2="'+Y(m.l[i])+'" class="'+(up?'cu':'cd')+'" stroke-width="1"/>';
+      g += '<rect x="'+(x-cw*0.32)+'" y="'+top+'" width="'+(cw*0.64)+'" height="'+Math.max(1,bot-top)+'" class="'+(up?'cu':'cd')+'" stroke-width="0"/>';
+      e20 += (i===s?'M':'L')+x+' '+Y(m.e20[i])+' ';
+      e50 += (i===s?'M':'L')+x+' '+Y(m.e50[i])+' ';
+    }
+    g += '<path d="'+e20+'" fill="none" stroke="var(--ema20)" stroke-width="1.5"/><path d="'+e50+'" fill="none" stroke="var(--ema50)" stroke-width="1.5"/>';
+    function hl(v, col, lab){ return '<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="'+col+'" stroke-dasharray="5 4" stroke-width="1"/><text x="'+(W-pr+4)+'" y="'+(Y(v)+4)+'" font-size="11" fill="'+col+'" font-family="monospace">'+lab+' '+fmt(v)+'</text>'; }
+    if(last.lv){ g += hl(last.price, "var(--muted)", "in"); g += hl(last.lv.sl, "var(--bad)", "SL"); g += hl(last.lv.tp, "var(--good)", "TP"); }
+    else { g += '<text x="'+(W-pr+4)+'" y="'+(Y(last.price)+4)+'" font-size="11" fill="var(--muted)" font-family="monospace">'+fmt(last.price)+'</text>'; }
+    $("chart").innerHTML = '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="15 minute candles with 20 and 50 EMA">'+g+'</svg>';
+  }
+
+  /* ---------- sizing ---------- */
+  function meta(s, price){
+    if(s.indexOf("frx") === 0){
+      var p = s.slice(3), base = p.slice(0,3), quote = p.slice(3,6), size = 100000;
+      if(p === "XAUUSD") size = 100; else if(p === "XAGUSD") size = 5000;
+      var vpu = quote === "USD" ? size : (base === "USD" ? size/price : null);
+      return {size:size, vpu:vpu, lots:true};
+    }
+    if(s.indexOf("cry") === 0) return {size:1, vpu:1, lots:true};
+    return {size:0, vpu:null, lots:false};
+  }
+  function renderSize(){
+    if(!last) return;
+    var bal = parseFloat($("bal").value)||0, rk = parseFloat($("rk").value)||0, mode = $("mt").value;
+    $("mulF").style.display = mode === "mult" ? "" : "none";
+    var risk$ = bal*rk/100, kv = "", note = "";
+    var dist = last.lv ? last.lv.risk : (last.m.atr[last.m.atr.length-1]);
+    var hyp = !last.lv;
+    var price = last.price;
+    kv += '<span>Risk per trade</span><span>$'+risk$.toFixed(2)+'</span>';
+    kv += '<span>Stop distance used'+(hyp?' (1 ATR, no signal)':'')+'</span><span>'+fmt(dist)+'</span>';
+    if(mode === "mult"){
+      var mul = Math.max(1, parseFloat($("mul").value)||1);
+      var exposure = risk$*price/dist, stake = exposure/mul;
+      var stopOut = price/mul;
+      kv += '<span>Stake needed at x'+mul+'</span><span>$'+stake.toFixed(2)+'</span>';
+      kv += '<span>Position size (stake × multiplier)</span><span>$'+exposure.toFixed(2)+'</span>';
+      kv += '<span>Price move that loses the whole stake</span><span>'+fmt(stopOut)+'</span>';
+      if(stake < 0.35) note = "That stake is below Deriv's minimum ($0.35). Even the smallest trade risks more than your chosen percentage.";
+      else if(stake > bal) note = "The stake would be bigger than your balance. Lower the multiplier risk, or this stop is too wide for your balance.";
+      else if(dist > 0.8*stopOut) note = "Your stop is almost as far as the stop-out level. Use a lower multiplier distance, or the stake could be lost before your stop loss triggers.";
+      else note = "Set the stop loss and take profit in Deriv's risk management boxes, in dollars: stop = $"+risk$.toFixed(2)+", target = $"+(2*risk$).toFixed(2)+".";
+    } else {
+      var mt = meta(sym, price);
+      if(!mt.lots || !mt.vpu){ kv += '<span>Lot size</span><span>n/a</span>'; note = mt.lots ? "Lot size for this pair needs a conversion rate I don't have. Use the multiplier mode or an MT5 calculator." : "Volatility indices are traded as multipliers or digits on Deriv, not in lots. Switch the account type to Deriv multiplier."; }
+      else {
+        var lots = risk$/(dist*mt.vpu), floorLots = Math.floor(lots*100)/100, min = 0.01, act = min*mt.size*mt.vpu*dist;
+        kv += '<span>Lot size for this risk</span><span>'+lots.toFixed(3)+'</span>';
+        kv += '<span>Rounded down</span><span>'+floorLots.toFixed(2)+'</span>';
+        if(floorLots < min) note = "Even 0.01 lot risks $"+act.toFixed(2)+" ("+(bal?(act/bal*100).toFixed(1):"–")+"% of your balance) on this stop. A cent account or a smaller stop is needed.";
+        else note = "At "+floorLots.toFixed(2)+" lot, the stop loss costs about $"+(floorLots*mt.size*mt.vpu*dist).toFixed(2)+".";
+      }
+    }
+    $("sizeKv").innerHTML = kv; $("sizeNote").textContent = note;
+  }
+  ["bal","rk","mt","mul"].forEach(function(id){ $(id).addEventListener("input", renderSize); $(id).addEventListener("change", renderSize); });
+
+  /* ---------- history check ---------- */
+  function backtest(h4, h1, m){
+    var n = m.c.length, p4 = 0, p1 = 0, i, j, trades = [];
+    i = 60;
+    while(i < n-2){
+      var close = m.t[i] + 900;
+      while(p4+1 < h4.t.length && h4.t[p4+1] + 14400 <= close) p4++;
+      while(p1+1 < h1.t.length && h1.t[p1+1] + 3600 <= close) p1++;
+      if(h4.t[p4] + 14400 > close || h1.t[p1] + 3600 > close){ i++; continue; }
+      var ev = evalAt(m, i, h4.tr[p4], h1.tr[p1]);
+      if(!ev.signal){ i++; continue; }
+      var entry = m.c[i], lv = levels(m, i, ev.dir, entry), R = null, end = i;
+      for(j=i+1; j<=Math.min(n-1, i+96); j++){
+        var hitSL = ev.dir===1 ? m.l[j] <= lv.sl : m.h[j] >= lv.sl;
+        var hitTP = ev.dir===1 ? m.h[j] >= lv.tp : m.l[j] <= lv.tp;
+        if(hitSL){ R = -1; end = j; break; }
+        if(hitTP){ R = 2; end = j; break; }
+        end = j;
+      }
+      if(R === null){ R = ev.dir*(m.c[end]-entry)/lv.risk; }
+      trades.push(R);
+      i = end + 1;
+    }
+    return trades;
+  }
+  function renderBT(h4, h1, m){
+    var tr = backtest(h4, h1, m), n = tr.length, el = $("bt");
+    var days = (m.t[m.t.length-1] - m.t[60]) / 86400;
+    if(n === 0){ el.innerHTML = '<p>The rules found <b>no setups</b> in the last '+days.toFixed(0)+' days of data for this market.</p>'; return; }
+    var w = 0, sum = 0, i; for(i=0;i<n;i++){ if(tr[i] > 0) w++; sum += tr[i]; }
+    var exp = sum/n, wr = w/n;
+    var verdict;
+    if(n < 30) verdict = "Too few setups to judge. Treat this as a rough hint only.";
+    else if(exp > 0.15) verdict = "Positive in this sample. With this many setups it can still be luck, and spreads are not included.";
+    else if(exp < -0.15) verdict = "Negative in this sample. These rules did not pay on this market recently.";
+    else verdict = "About break-even before costs. After spreads this would likely lose a little.";
+    el.innerHTML =
+      '<div class="kv">'+
+      '<span>Period covered</span><span>'+days.toFixed(0)+' days</span>'+
+      '<span>Setups found</span><span>'+n+'</span>'+
+      '<span>Winners</span><span>'+w+' ('+(wr*100).toFixed(0)+'%)</span>'+
+      '<span>Total result</span><span class="'+(sum>=0?'pos':'neg')+'">'+(sum>=0?'+':'')+sum.toFixed(1)+' R</span>'+
+      '<span>Average per trade</span><span class="'+(exp>=0?'pos':'neg')+'">'+(exp>=0?'+':'')+exp.toFixed(2)+' R</span>'+
+      '<span>Win rate needed to break even</span><span>33%</span>'+
+      '</div><p class="note" style="margin-top:10px"><b>'+verdict+'</b> (1 R = the amount risked per trade.)</p>';
+  }
+
+  $("go").addEventListener("click", load);
+  $("sym").addEventListener("change", function(){ $("cust").value = ""; load(); });
+  $("cust").addEventListener("keydown", function(e){ if(e.key === "Enter") load(); });
+  refreshTimer = setInterval(function(){ if($("auto").checked && sym && ws && ws.readyState === 1 && !document.hidden) load(); }, 60000);
+  setConn("wait","Not started");
+})();
+</script>
+</body></html>

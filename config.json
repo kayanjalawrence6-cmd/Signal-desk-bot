@@ -1,0 +1,9 @@
+{
+  "symbols": ["R_75", "frxEURUSD", "frxXAUUSD"],
+  "risk_pct": 1.0,
+  "max_trades_day": 3,
+  "max_open": 2,
+  "account_type": "demo",
+  "allow_real": false,
+  "dry_run": false
+}
